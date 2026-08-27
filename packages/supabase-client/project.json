@@ -1,0 +1,27 @@
+{
+  "name": "supabase-client",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/supabase-client/src",
+  "projectType": "library",
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc --noEmit",
+        "cwd": "packages/supabase-client"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/dist"],
+      "options": {
+        "command": "pnpm run build",
+        "cwd": "packages/supabase-client"
+      },
+      "configurations": {
+        "production": {}
+      }
+    }
+  },
+  "tags": ["scope:packages", "type:lib"]
+}

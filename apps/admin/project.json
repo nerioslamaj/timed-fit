@@ -1,0 +1,59 @@
+{
+  "name": "admin",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/admin/src",
+  "projectType": "application",
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run typecheck",
+        "cwd": "apps/admin"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/dist"],
+      "options": {
+        "command": "pnpm run build",
+        "cwd": "apps/admin"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run start",
+        "cwd": "apps/admin"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run test",
+        "cwd": "apps/admin"
+      }
+    },
+    "export-schema": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run export-schema",
+        "cwd": "apps/admin"
+      }
+    },
+    "codegen": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run codegen",
+        "cwd": "apps/admin"
+      }
+    },
+    "codegen:full": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run codegen:full",
+        "cwd": "apps/admin"
+      }
+    }
+  },
+  "tags": ["scope:apps", "type:app"]
+}

@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "baseUrl": ".",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "noEmit": false,
+    "isolatedModules": true,
+    "paths": {
+      "@timed-fit/supabase-migrations": [
+        "./packages/supabase-migrations/package.json"
+      ],
+      "@timed-fit/tsconfig": ["./packages/tsconfig/package.json"],
+      "@timed-fit/tsconfig/*": ["./packages/tsconfig/*"]
+    }
+  },
+  "exclude": ["node_modules", "tmp", "dist", "build"]
+}

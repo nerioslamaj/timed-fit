@@ -1,0 +1,60 @@
+# Pull requests to develop/main: typecheck and test admin app (no S3 deploy).
+
+name: Admin (PR checks)
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - '.github/workflows/admin-pr.yml'
+      - 'apps/admin/**'
+      - 'apps/graphql-server/**'
+      - 'packages/tsconfig/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'nx.json'
+      - 'tsconfig.base.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  pr-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 21.7.3
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Export GraphQL schema
+        run: pnpm nx run graphql-server:export-schema
+
+      - name: Codegen admin
+        run: pnpm nx run admin:codegen
+
+      - name: Typecheck admin
+        run: pnpm nx run admin:typecheck
+
+      - name: Test admin
+        run: pnpm nx run admin:test

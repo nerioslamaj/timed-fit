@@ -1,0 +1,435 @@
+# Single release pipeline: version packages (main only), then deploy services in order.
+# Run from the target branch (develop → staging, main → production).
+# Uncheck any service you don't want to deploy in this run.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_supabase:
+        description: 'Deploy Supabase migrations'
+        type: boolean
+        default: true
+      deploy_graphql:
+        description: 'Deploy GraphQL server'
+        type: boolean
+        default: true
+      deploy_mobile_ios:
+        description: 'Deploy mobile app (iOS)'
+        type: boolean
+        default: false
+      deploy_mobile_android:
+        description: 'Deploy mobile app (Android)'
+        type: boolean
+        default: false
+      deploy_admin:
+        description: 'Deploy admin CRM app (S3 + CloudFront)'
+        type: boolean
+        default: true
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+
+jobs:
+  changeset:
+    name: Version packages
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.CHANGESETS_TOKEN }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 21.7.3
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: changesets/action@v1
+        with:
+          publish: pnpm changeset tag
+          title: "chore: version packages"
+          commit: "chore: version packages"
+          createGithubReleases: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
+
+  deploy-supabase:
+    name: Deploy Supabase
+    if: inputs.deploy_supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: supabase-deploy-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 21.7.3
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.84.2
+
+      - name: Link and push (staging)
+        id: push-staging
+        if: github.ref == 'refs/heads/develop'
+        working-directory: packages/supabase-migrations
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+          SUPABASE_PROJECT_ID: ${{ secrets.STAGING_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_PROJECT_ID}" ] || [ -z "${SUPABASE_DB_PASSWORD}" ]; then
+            echo "::error::Set STAGING_PROJECT_ID and STAGING_DB_PASSWORD repository secrets."
+            exit 1
+          fi
+          supabase link --project-ref "$SUPABASE_PROJECT_ID"
+          cd ../..
+          pnpm nx run supabase-migrations:db-push
+
+      - name: Link and push (production)
+        id: push-production
+        if: github.ref == 'refs/heads/main'
+        working-directory: packages/supabase-migrations
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+          SUPABASE_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_PROJECT_ID}" ] || [ -z "${SUPABASE_DB_PASSWORD}" ]; then
+            echo "::error::Set PRODUCTION_PROJECT_ID and PRODUCTION_DB_PASSWORD repository secrets."
+            exit 1
+          fi
+          supabase link --project-ref "$SUPABASE_PROJECT_ID"
+          cd ../..
+          pnpm nx run supabase-migrations:db-push
+
+      - name: Verify migration push ran
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            if [ "${{ steps.push-production.outcome }}" != "success" ]; then
+              echo "::error::Production migration push did not run (outcome: ${{ steps.push-production.outcome }})."
+              exit 1
+            fi
+          elif [ "${GITHUB_REF}" = "refs/heads/develop" ]; then
+            if [ "${{ steps.push-staging.outcome }}" != "success" ]; then
+              echo "::error::Staging migration push did not run (outcome: ${{ steps.push-staging.outcome }})."
+              exit 1
+            fi
+          else
+            echo "::error::Release workflow must be run on develop (staging) or main (production)."
+            exit 1
+          fi
+
+  # Observability env vars (OTEL_*, GRAFANA_CLOUD_*, APP_ENV, LOG_LEVEL) belong on the
+  # ECS Express service, not in the image. This job builds/pushes ECR and deploys Express Mode.
+  deploy-graphql:
+    name: Deploy GraphQL server
+    needs: deploy-supabase
+    if: |
+      always() &&
+      inputs.deploy_graphql &&
+      (!inputs.deploy_supabase || needs.deploy-supabase.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: graphql-deploy-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag, and push image
+        id: image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ECR_REPOSITORY}" ]; then
+            echo "Set repository variable ECR_REPOSITORY (ECR image name, without registry prefix)." >&2
+            exit 1
+          fi
+          docker build -f apps/graphql-server/Dockerfile -t "${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" .
+          if [ "${GITHUB_REF}" = "refs/heads/develop" ]; then
+            docker tag "${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" "${ECR_REGISTRY}/${ECR_REPOSITORY}:staging-latest"
+            docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+            docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:staging-latest"
+            echo "image=${ECR_REGISTRY}/${ECR_REPOSITORY}:staging-latest" >> "$GITHUB_OUTPUT"
+          else
+            docker tag "${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" "${ECR_REGISTRY}/${ECR_REPOSITORY}:prod-latest"
+            docker tag "${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" "${ECR_REGISTRY}/${ECR_REPOSITORY}:latest"
+            docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+            docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:prod-latest"
+            docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:latest"
+            echo "image=${ECR_REGISTRY}/${ECR_REPOSITORY}:prod-latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy ECS Express Mode (staging)
+        if: github.ref == 'refs/heads/develop'
+        uses: aws-actions/amazon-ecs-deploy-express-service@v1
+        with:
+          service-name: ${{ vars.ECS_EXPRESS_SERVICE_STAGING }}
+          cluster: ${{ vars.ECS_CLUSTER }}
+          image: ${{ steps.image.outputs.image }}
+          execution-role-arn: ${{ vars.ECS_EXECUTION_ROLE_ARN }}
+          infrastructure-role-arn: ${{ vars.ECS_INFRASTRUCTURE_ROLE_ARN }}
+          container-port: 4000
+
+      - name: Deploy ECS Express Mode (production)
+        if: github.ref == 'refs/heads/main'
+        uses: aws-actions/amazon-ecs-deploy-express-service@v1
+        with:
+          service-name: ${{ vars.ECS_EXPRESS_SERVICE_PRODUCTION }}
+          cluster: ${{ vars.ECS_CLUSTER }}
+          image: ${{ steps.image.outputs.image }}
+          execution-role-arn: ${{ vars.ECS_EXECUTION_ROLE_ARN }}
+          infrastructure-role-arn: ${{ vars.ECS_INFRASTRUCTURE_ROLE_ARN }}
+          container-port: 4000
+
+  deploy-mobile-ios:
+    name: Deploy mobile app (iOS)
+    needs: [deploy-supabase, deploy-graphql]
+    if: |
+      always() &&
+      inputs.deploy_mobile_ios &&
+      (!inputs.deploy_supabase || needs.deploy-supabase.result == 'success') &&
+      (!inputs.deploy_graphql || needs.deploy-graphql.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: mobile-deploy-ios-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 21.7.3
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Inject MOBILE_STAGING_GRAPHQL_URI (staging)
+        if: github.ref == 'refs/heads/develop'
+        env:
+          URI: ${{ vars.MOBILE_STAGING_GRAPHQL_URI }}
+        run: |
+          if [ -z "$URI" ]; then
+            echo "::error::Set GitHub repository variable MOBILE_STAGING_GRAPHQL_URI."
+            exit 1
+          fi
+          jq --arg u "$URI" '.build.staging.env = (.build.staging.env // {}) + {"MOBILE_STAGING_GRAPHQL_URI": $u}' apps/mobile/eas.json > apps/mobile/eas.json.tmp
+          mv apps/mobile/eas.json.tmp apps/mobile/eas.json
+
+      - name: Inject MOBILE_PRODUCTION_GRAPHQL_URI (production)
+        if: github.ref == 'refs/heads/main'
+        env:
+          URI: ${{ vars.MOBILE_PRODUCTION_GRAPHQL_URI }}
+        run: |
+          if [ -z "$URI" ]; then
+            echo "::error::Set GitHub repository variable MOBILE_PRODUCTION_GRAPHQL_URI."
+            exit 1
+          fi
+          jq --arg u "$URI" '.build.production.env = (.build.production.env // {}) + {"MOBILE_PRODUCTION_GRAPHQL_URI": $u}' apps/mobile/eas.json > apps/mobile/eas.json.tmp
+          mv apps/mobile/eas.json.tmp apps/mobile/eas.json
+
+      - name: EAS Build + Submit (iOS, staging)
+        if: github.ref == 'refs/heads/develop'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: pnpm dlx eas-cli@18 build --profile staging --platform ios --auto-submit --non-interactive --no-wait
+
+      - name: EAS Build + Submit (iOS, production)
+        if: github.ref == 'refs/heads/main'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: pnpm dlx eas-cli@18 build --profile production --platform ios --auto-submit --non-interactive --no-wait
+
+  deploy-mobile-android:
+    name: Deploy mobile app (Android)
+    needs: [deploy-supabase, deploy-graphql]
+    if: |
+      always() &&
+      inputs.deploy_mobile_android &&
+      (!inputs.deploy_supabase || needs.deploy-supabase.result == 'success') &&
+      (!inputs.deploy_graphql || needs.deploy-graphql.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: mobile-deploy-android-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 21.7.3
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Inject MOBILE_STAGING_GRAPHQL_URI (staging)
+        if: github.ref == 'refs/heads/develop'
+        env:
+          URI: ${{ vars.MOBILE_STAGING_GRAPHQL_URI }}
+        run: |
+          if [ -z "$URI" ]; then
+            echo "::error::Set GitHub repository variable MOBILE_STAGING_GRAPHQL_URI."
+            exit 1
+          fi
+          jq --arg u "$URI" '.build.staging.env = (.build.staging.env // {}) + {"MOBILE_STAGING_GRAPHQL_URI": $u}' apps/mobile/eas.json > apps/mobile/eas.json.tmp
+          mv apps/mobile/eas.json.tmp apps/mobile/eas.json
+
+      - name: Inject MOBILE_PRODUCTION_GRAPHQL_URI (production)
+        if: github.ref == 'refs/heads/main'
+        env:
+          URI: ${{ vars.MOBILE_PRODUCTION_GRAPHQL_URI }}
+        run: |
+          if [ -z "$URI" ]; then
+            echo "::error::Set GitHub repository variable MOBILE_PRODUCTION_GRAPHQL_URI."
+            exit 1
+          fi
+          jq --arg u "$URI" '.build.production.env = (.build.production.env // {}) + {"MOBILE_PRODUCTION_GRAPHQL_URI": $u}' apps/mobile/eas.json > apps/mobile/eas.json.tmp
+          mv apps/mobile/eas.json.tmp apps/mobile/eas.json
+
+      - name: EAS Build + Submit (Android, staging)
+        if: github.ref == 'refs/heads/develop'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: pnpm dlx eas-cli@18 build --profile staging --platform android --auto-submit --non-interactive --no-wait
+
+      - name: EAS Build + Submit (Android, production)
+        if: github.ref == 'refs/heads/main'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: pnpm dlx eas-cli@18 build --profile production --platform android --auto-submit --non-interactive --no-wait
+
+  deploy-admin:
+    name: Deploy admin CRM (S3)
+    needs: [deploy-supabase, deploy-graphql]
+    if: |
+      always() &&
+      inputs.deploy_admin &&
+      (!inputs.deploy_supabase || needs.deploy-supabase.result == 'success') &&
+      (!inputs.deploy_graphql || needs.deploy-graphql.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: admin-deploy-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 21.7.3
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Resolve deploy config (staging)
+        if: github.ref == 'refs/heads/develop'
+        env:
+          GRAPHQL_URI: ${{ vars.ADMIN_STAGING_GRAPHQL_URI }}
+          S3_BUCKET: ${{ vars.ADMIN_STAGING_S3_BUCKET }}
+          CF_DIST_ID: ${{ vars.ADMIN_STAGING_CLOUDFRONT_DISTRIBUTION_ID }}
+        run: |
+          if [ -z "$GRAPHQL_URI" ] || [ -z "$S3_BUCKET" ] || [ -z "$CF_DIST_ID" ]; then
+            echo "::error::Set ADMIN_STAGING_GRAPHQL_URI, ADMIN_STAGING_S3_BUCKET, and ADMIN_STAGING_CLOUDFRONT_DISTRIBUTION_ID repository variables."
+            exit 1
+          fi
+          echo "VITE_GRAPHQL_URI=$GRAPHQL_URI" >> "$GITHUB_ENV"
+          echo "S3_BUCKET=$S3_BUCKET" >> "$GITHUB_ENV"
+          echo "CF_DIST_ID=$CF_DIST_ID" >> "$GITHUB_ENV"
+
+      - name: Resolve deploy config (production)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GRAPHQL_URI: ${{ vars.ADMIN_PRODUCTION_GRAPHQL_URI }}
+          S3_BUCKET: ${{ vars.ADMIN_PRODUCTION_S3_BUCKET }}
+          CF_DIST_ID: ${{ vars.ADMIN_PRODUCTION_CLOUDFRONT_DISTRIBUTION_ID }}
+        run: |
+          if [ -z "$GRAPHQL_URI" ] || [ -z "$S3_BUCKET" ] || [ -z "$CF_DIST_ID" ]; then
+            echo "::error::Set ADMIN_PRODUCTION_GRAPHQL_URI, ADMIN_PRODUCTION_S3_BUCKET, and ADMIN_PRODUCTION_CLOUDFRONT_DISTRIBUTION_ID repository variables."
+            exit 1
+          fi
+          echo "VITE_GRAPHQL_URI=$GRAPHQL_URI" >> "$GITHUB_ENV"
+          echo "S3_BUCKET=$S3_BUCKET" >> "$GITHUB_ENV"
+          echo "CF_DIST_ID=$CF_DIST_ID" >> "$GITHUB_ENV"
+
+      - name: Build admin app
+        run: pnpm nx run admin:build
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sync to S3
+        run: aws s3 sync apps/admin/dist "s3://${S3_BUCKET}" --delete --exclude "*.map"
+
+      - name: Invalidate CloudFront cache
+        run: aws cloudfront create-invalidation --distribution-id "${CF_DIST_ID}" --paths "/*"

@@ -1,0 +1,17 @@
+{
+  "name": "@timed-fit/supabase-migrations",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "push": "supabase db push --include-all",
+    "pull": "supabase db pull",
+    "types": "pnpm exec supabase gen types typescript --linked > ../../packages/supabase-client/src/generated/database.types.ts",
+    "squash": "supabase migrations squash --linked",
+    "migration": "supabase migration new",
+    "signin": "supabase login",
+    "link": "supabase link"
+  },
+  "devDependencies": {
+    "supabase": "2.84.2"
+  }
+}

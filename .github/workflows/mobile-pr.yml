@@ -1,0 +1,78 @@
+# Pull requests to develop/main: install, inject GraphQL URI for target branch, typecheck and test mobile (no EAS).
+
+name: Mobile (PR checks)
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - '.github/workflows/mobile-pr.yml'
+      - 'apps/mobile/**'
+      - 'packages/tsconfig/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'nx.json'
+      - 'tsconfig.base.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  pr-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 21.7.3
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Inject EXPO_PUBLIC_GRAPHQL_URI (staging)
+        if: github.base_ref == 'develop'
+        env:
+          URI: ${{ vars.MOBILE_STAGING_GRAPHQL_URI }}
+        run: |
+          if [ -z "$URI" ]; then
+            echo "::error::Set GitHub repository variable MOBILE_STAGING_GRAPHQL_URI to your staging GraphQL HTTPS URL (e.g. https://xxxx.ecs.region.on.aws/graphql)."
+            exit 1
+          fi
+          jq --arg u "$URI" '.build.staging.env = (.build.staging.env // {}) + {"EXPO_PUBLIC_GRAPHQL_URI": $u}' apps/mobile/eas.json > apps/mobile/eas.json.tmp
+          mv apps/mobile/eas.json.tmp apps/mobile/eas.json
+
+      - name: Inject EXPO_PUBLIC_GRAPHQL_URI (production)
+        if: github.base_ref == 'main'
+        env:
+          URI: ${{ vars.MOBILE_PRODUCTION_GRAPHQL_URI }}
+        run: |
+          if [ -z "$URI" ]; then
+            echo "::error::Set GitHub repository variable MOBILE_PRODUCTION_GRAPHQL_URI to your production GraphQL HTTPS URL."
+            exit 1
+          fi
+          jq --arg u "$URI" '.build.production.env = (.build.production.env // {}) + {"EXPO_PUBLIC_GRAPHQL_URI": $u}' apps/mobile/eas.json > apps/mobile/eas.json.tmp
+          mv apps/mobile/eas.json.tmp apps/mobile/eas.json
+
+      - name: Typecheck mobile
+        run: pnpm nx run mobile:typecheck
+
+      - name: Test mobile
+        working-directory: apps/mobile
+        run: pnpm test

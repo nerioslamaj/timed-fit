@@ -1,0 +1,41 @@
+{
+  "name": "admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "export-schema": "pnpm --filter graphql-server run export-schema",
+    "codegen": "graphql-codegen --config codegen.ts",
+    "codegen:full": "pnpm run export-schema && pnpm run codegen"
+  },
+  "dependencies": {
+    "@apollo/client": "^4.1.4",
+    "@fontsource/geist-mono": "^5.2.8",
+    "@fontsource/geist-sans": "^5.2.5",
+    "@radix-ui/themes": "^3.3.0",
+    "graphql": "^16.12.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.6.2",
+    "rxjs": "^7.8.0"
+  },
+  "devDependencies": {
+    "@graphql-codegen/cli": "^6.3.0",
+    "@graphql-codegen/typescript": "^5.0.10",
+    "@graphql-codegen/typescript-operations": "^5.1.0",
+    "@tailwindcss/vite": "^4.2.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.2",
+    "tailwindcss": "^4.2.0",
+    "typescript": "5.9.2",
+    "vite": "^6.3.5",
+    "vitest": "^2.1.6"
+  }
+}

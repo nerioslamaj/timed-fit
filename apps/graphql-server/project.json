@@ -1,0 +1,53 @@
+{
+  "name": "graphql-server",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/graphql-server/src",
+  "projectType": "application",
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "tsc --noEmit",
+        "cwd": "apps/graphql-server"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/dist"],
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "pnpm run build",
+        "cwd": "apps/graphql-server"
+      },
+      "configurations": {
+        "production": {}
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "pnpm run serve",
+        "cwd": "apps/graphql-server"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "pnpm run test",
+        "cwd": "apps/graphql-server"
+      }
+    },
+    "export-schema": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "pnpm run export-schema",
+        "cwd": "apps/graphql-server"
+      }
+    }
+  },
+  "tags": ["scope:apps", "type:app"]
+}

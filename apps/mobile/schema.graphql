@@ -1,0 +1,119 @@
+"""
+Restricts a type or field to callers who have at least one of the listed roles.
+"""
+directive @auth(
+  """Roles allowed to access this type or field."""
+  roles: [ProfileRole!]!
+) on OBJECT | FIELD_DEFINITION
+
+"""Relay connection page metadata for cursor-based pagination."""
+type PageInfo {
+  """True when another page exists after the current edges."""
+  hasNextPage: Boolean!
+
+  """True when another page exists before the current edges."""
+  hasPreviousPage: Boolean!
+
+  """Cursor of the first edge in this page, if any."""
+  startCursor: String
+
+  """Cursor of the last edge in this page, if any."""
+  endCursor: String
+}
+
+"""
+Application role stored on a profile; a profile may have multiple roles.
+"""
+enum ProfileRole {
+  ADMIN
+  ATHLETE
+}
+
+"""Result of requesting a magic-link email for passwordless sign-in."""
+type SendMagicLinkResult {
+  """True when the magic-link email was accepted for delivery."""
+  success: Boolean!
+
+  """Optional human-readable status or error message."""
+  message: String
+}
+
+"""Result of verifying an email OTP; includes session tokens on success."""
+type VerifyOtpResult {
+  """True when the OTP was valid and a session was created."""
+  success: Boolean!
+
+  """Optional human-readable status or error message."""
+  message: String
+
+  """Short-lived access token for authenticated GraphQL requests."""
+  accessToken: String
+
+  """Long-lived refresh token used with refreshSession."""
+  refreshToken: String
+}
+
+"""
+Result of refreshing the session. No auth required (uses refresh token in input).
+"""
+type RefreshSessionResult {
+  """True when new tokens were issued."""
+  success: Boolean!
+
+  """Optional human-readable status or error message."""
+  message: String
+
+  """New short-lived access token."""
+  accessToken: String
+
+  """New refresh token to store client-side."""
+  refreshToken: String
+}
+
+"""
+Athlete or admin user profile. Subscription status will be a field later, not a role.
+"""
+type Profile {
+  """Stable profile id (matches auth user id)."""
+  id: ID!
+
+  """Account email address."""
+  email: String!
+
+  """Roles granted to this profile (ADMIN, ATHLETE)."""
+  roles: [ProfileRole!]!
+}
+
+"""Admin CRM namespace root; nest admin-only fields under this type."""
+type Admin {
+  """Liveness probe for the admin namespace."""
+  health: String!
+}
+
+"""Root read operations for mobile and admin clients."""
+type Query {
+  """Liveness probe; returns a simple status string. Public."""
+  health: String
+
+  """Authenticated viewer's own profile."""
+  me: Profile
+
+  """Admin CRM namespace entry point."""
+  admin: Admin!
+}
+
+"""Root write operations for mobile and admin clients."""
+type Mutation {
+  """
+  Send a magic-link email for passwordless sign-in. Optional audience scopes the intended role.
+  """
+  sendMagicLink(email: String!, redirectTo: String, audience: ProfileRole): SendMagicLinkResult!
+
+  """
+  Verify a one-time password from email and return session tokens. Optional audience scopes the intended role.
+  """
+  verifyOtp(email: String!, token: String!, audience: ProfileRole): VerifyOtpResult!
+
+  """Exchange a refresh token for a new access/refresh token pair. Public."""
+  refreshSession(refreshToken: String!): RefreshSessionResult!
+}

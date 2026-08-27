@@ -1,0 +1,45 @@
+# App labels map to app paths. `core` is monorepo-wide.
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/*.md'
+
+core:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'package.json'
+          - 'pnpm-lock.yaml'
+          - 'pnpm-workspace.yaml'
+          - 'nx.json'
+          - 'tsconfig.base.json'
+          - 'packages/tsconfig/**'
+          - '.github/workflows/pr-labels.yml'
+          - '.github/labeler.yml'
+          - '.changeset/**'
+
+mobile:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'apps/mobile/**'
+          - '.github/workflows/mobile-pr.yml'
+
+admin:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'apps/admin/**'
+          - '.github/workflows/admin-pr.yml'
+
+graphql:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'apps/graphql-server/**'
+          - 'packages/supabase-client/**'
+          - '.dockerignore'
+          - '.github/workflows/graphql-pr.yml'
+
+supabase:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'packages/supabase-migrations/**'
+          - '.github/workflows/supabase-pr.yml'

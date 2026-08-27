@@ -1,0 +1,38 @@
+{
+  "name": "supabase-migrations",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/supabase-migrations",
+  "projectType": "library",
+  "targets": {
+    "db-push": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run push",
+        "cwd": "packages/supabase-migrations"
+      }
+    },
+    "db-pull": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run pull",
+        "cwd": "packages/supabase-migrations"
+      }
+    },
+    "gen-types": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/packages/supabase-client/src/generated"],
+      "options": {
+        "command": "pnpm exec supabase gen types typescript --linked > ../../packages/supabase-client/src/generated/database.types.ts",
+        "cwd": "packages/supabase-migrations"
+      }
+    },
+    "migration-new": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "supabase migration new ${MIGRATION_NAME:-unnamed}",
+        "cwd": "packages/supabase-migrations"
+      }
+    }
+  },
+  "tags": ["scope:packages", "type:infra"]
+}

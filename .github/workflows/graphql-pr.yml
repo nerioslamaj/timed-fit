@@ -1,0 +1,61 @@
+# Pull requests to develop/main: GraphQL build, typecheck, test, Docker image (no push).
+
+name: GraphQL (PR checks)
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - '.github/workflows/graphql-pr.yml'
+      - 'apps/graphql-server/**'
+      - 'packages/supabase-client/**'
+      - 'packages/tsconfig/**'
+      - '.dockerignore'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'nx.json'
+      - 'tsconfig.base.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: graphql-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  pr-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.14.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 21.7.3
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build GraphQL server
+        run: pnpm nx run graphql-server:build
+
+      - name: Typecheck GraphQL server
+        run: pnpm nx run graphql-server:typecheck
+
+      - name: Test GraphQL server
+        run: pnpm nx run graphql-server:test
+
+      - name: Build GraphQL image (no push)
+        run: docker build -f apps/graphql-server/Dockerfile .

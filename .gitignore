@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.next/
+*.tsbuildinfo
+
+# NX
+.nx/
+
+# Expo / React Native
+.expo/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+ios/
+android/
+web-build/
+expo-env.d.ts
+
+# Env and secrets
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Claude Code
+settings.local.json
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+*.temp
