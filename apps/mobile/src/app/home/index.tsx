@@ -1,12 +1,15 @@
-import { Pressable, Text, View } from 'react-native';
-import { useFocusedQuery } from '@/hooks/useFocusedQuery';
-import { useAuth } from '@/context/AuthContext';
-import { LoadingScreen } from '@/components/LoadingScreen';
-import { ME } from '@/app/graphql';
-import type { MeQuery } from '@/generated/graphql-types';
+import { StyleSheet, View } from "react-native";
+import { useFocusedQuery } from "@/hooks/useFocusedQuery";
+import { useAuth } from "@/context/AuthContext";
+import { Button, LoadingScreen, Text } from "@/components";
+import { useTheme } from "@/theme";
+import { spacing } from "@/theme/tokens";
+import { ME } from "@/app/graphql";
+import type { MeQuery } from "@/generated/graphql-types";
 
 export default function HomeScreen() {
   const { clearSession } = useAuth();
+  const { colors } = useTheme();
   const { data, loading } = useFocusedQuery<MeQuery>(ME);
 
   if (loading && !data) {
@@ -14,14 +17,33 @@ export default function HomeScreen() {
   }
 
   return (
-    <View className="flex-1 items-center justify-center bg-white px-6">
-      <Text className="mb-2 text-3xl font-semibold">Hello World</Text>
-      <Text className="mb-8 text-center text-base text-neutral-600">
-        Timed Fit is ready. {data?.me?.email ? `Signed in as ${data.me.email}.` : ''}
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text variant="h1" style={styles.title}>
+        Hello World
       </Text>
-      <Pressable onPress={() => void clearSession()} className="rounded-lg bg-neutral-900 px-5 py-3">
-        <Text className="font-medium text-white">Sign out</Text>
-      </Pressable>
+      <Text variant="body" color="secondary" style={styles.message}>
+        Timed Fit is ready.{" "}
+        {data?.me?.email ? `Signed in as ${data.me.email}.` : ""}
+      </Text>
+      <Button variant="primary" onPress={() => void clearSession()}>
+        Sign out
+      </Button>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.xl,
+  },
+  title: {
+    marginBottom: spacing.sm,
+  },
+  message: {
+    marginBottom: spacing.xl,
+    textAlign: "center",
+  },
+});

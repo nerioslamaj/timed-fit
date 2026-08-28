@@ -1,53 +1,103 @@
 ---
-description: NativeWind-first styling for mobile shared components.
+description: StyleSheet-first styling with Expo UI primitives and design tokens for mobile shared components.
 globs:
   - apps/mobile/src/components/**/*.{ts,tsx}
 alwaysApply: false
 ---
 
-<!-- NativeWind-first styling and conventions for the mobile component library (apps/mobile/src/components). Use when creating or editing shared mobile components or making design-system decisions. -->
+<!-- StyleSheet-first styling and conventions for the mobile component library (apps/mobile/src/components). Use when creating or editing shared mobile components or making design-system decisions. -->
 
 
 # Mobile Components UI
 
 Scope: `apps/mobile/src/components` and any UI decision that touches shared components.
 
-## Styling — NativeWind first
+## Design Foundation
 
-- Use `className` with Tailwind utility classes on RN primitives (`View`, `Text`, `Pressable`, `Image`).
-- Prefer semantic tokens from `tailwind.config.js` over raw hex (e.g. `bg-surface`, `text-foreground`).
-- Apply `dark:` variants on theme-sensitive components (`bg-white dark:bg-gray-900`).
-- Allow callers to extend with an optional `className?: string` prop merged onto the base classes.
+All components follow **`apps/mobile/design.md`** — Nike Training Club-inspired monochrome + red accents. Read `design.md` before creating or modifying components.
 
-## When to use the `style` prop
+## Styling — StyleSheet + Design Tokens
 
-Use `style` only when `className` cannot express the value:
+- Use `StyleSheet.create()` for all styles — **no inline styles except dynamic values**.
+- Import tokens from `@/theme`: `spacing`, `radii`, `typography`, `componentSizes`, etc.
+- Use `useTheme()` hook for colors: `const { colors, isDark } = useTheme()`.
+- **Never hardcode colors or spacing** — always use tokens.
+- Support light and dark modes via `colors` from `useTheme()`.
 
-- **Dynamic values** driven by state/props: `style={{ width: progress * 100 + '%' }}`, `style={{ opacity }}`.
-- **Third-party APIs** that require a style object (charts, native libs).
-- **Animated values** from `react-native-reanimated`.
-- **Layout quirks** like `style={{ flex: 1 }}` on `SafeAreaView`.
+### Example
 
-Keep static visual styling in `className`.
+```tsx
+import { View, StyleSheet } from "react-native";
+import { useTheme } from "@/theme";
+import { spacing, radii } from "@/theme/tokens";
+
+function MyComponent() {
+  const { colors } = useTheme();
+  
+  return (
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
+      {/* content */}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    padding: spacing.lg,
+    borderRadius: radii.md,
+  },
+});
+```
+
+## When to use inline `style`
+
+Use inline styles **only** for:
+
+- **Dynamic values** driven by state/props: `style={{ width: progress * 100 + '%' }}`
+- **Theme colors**: Merge with static StyleSheet: `style={[styles.container, { backgroundColor: colors.surface }]}`
+- **Third-party APIs** that require a style object
+- **Animated values** from `react-native-reanimated`
+
+Keep static visual styling in `StyleSheet.create()`.
+
+## Expo UI Primitives
+
+Use **Expo UI** primitives when available (SDK 57+):
+
+- `@expo/ui` exports `Host`, `Column`, `Row`, `Button`, `TextInput`, `Switch`, `Picker`, etc.
+- Wrap Expo UI content in `<Host>` from `@expo/ui`
+- Use Expo UI components alongside React Native primitives (`View`, `Text`, `Pressable`)
+
+When Expo UI doesn't provide a component, fall back to React Native primitives.
 
 ## Component conventions
 
-- **Location:** `apps/mobile/src/components/<ComponentName>/` (one main component per file).
+- **Location:** `apps/mobile/src/components/<ComponentName>.tsx` (one main component per file).
 - **Naming:** `PascalCase` for both component and file.
-- **Tests:** Colocate as `<ComponentName>.test.tsx`. If the test overrides `vi.mock("expo-router", …)` and the component (or a child) calls `usePathname`, include `usePathname` in the mock — see `apps/mobile/src/test-utils/setup.ts`.
-- **Props:** Minimal, clear; avoid screen-specific logic. Use a small map of variant strings rather than many boolean flags.
-- **Variants:** Encode as a `variant` prop (`'primary' | 'secondary' | 'ghost'`) mapped to class strings.
+- **Tests:** Colocate as `<ComponentName>.test.tsx`.
+- **Props:** Minimal, clear; avoid screen-specific logic. Use a `variant` prop (`'primary' | 'secondary' | 'ghost'`) instead of many booleans.
+- **Exports:** Named exports; re-export from `components/index.ts`.
 
 ## Design consistency
 
-- Reuse existing components (`Button`, `Pill`, `LabeledInput`, `FieldDisplay`, `OnboardingSlide`, `LoadingScreen`) before adding new ones.
-- Match spacing, radii, and typography of existing components (`rounded-lg`, `py-3`, `text-sm`/`text-base`).
-- Single source of truth for color and spacing — prefer Tailwind theme tokens so dark mode and future theme shifts stay consistent.
+- Reuse existing components (`Button`, `Text`, `Card`, `TextInput`, `LoadingScreen`) before adding new ones.
+- Match spacing, radii, and typography of existing components via tokens.
+- Single source of truth: `apps/mobile/src/theme/tokens.ts` for colors, spacing, typography.
+- Test both light and dark modes.
+
+## Accessibility
+
+- Set `accessibilityRole` on interactive elements (`button`, `link`, `header`)
+- Provide `accessibilityLabel` for non-text controls
+- Ensure touch targets meet 44px minimum (`componentSizes.touchTargetMin`)
 
 ## Checklist
 
 - [ ] Lives under `src/components/` (or clearly extends a component there).
-- [ ] Styling uses `className` by default; `style` only for dynamic or required cases.
-- [ ] Optional `className` prop supported where overrides are sensible.
-- [ ] Dark mode considered via `dark:` for theme-sensitive components.
+- [ ] All styles use `StyleSheet.create()` (not inline objects).
+- [ ] Colors use `useTheme()` hook; spacing/typography use tokens.
+- [ ] No hardcoded hex colors or spacing values.
+- [ ] Dark mode tested via `useColorScheme()`.
 - [ ] Existing components reused where they fit; new components stay generic.
+- [ ] Accessibility props provided.
+- [ ] Follows design.md specifications.
