@@ -1,5 +1,3 @@
-import "../global.css";
-
 import { useMemo, useRef } from "react";
 import { Slot } from "expo-router";
 import { ApolloProvider } from "@apollo/client/react";

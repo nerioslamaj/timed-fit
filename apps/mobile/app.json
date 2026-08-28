@@ -4,6 +4,7 @@
     "slug": "timed-fit",
     "version": "0.0.0",
     "scheme": "timed-fit",
+    "userInterfaceStyle": "automatic",
     "experiments": {
       "typedRoutes": true
     },
@@ -12,13 +13,14 @@
     },
     "ios": {
       "bundleIdentifier": "com.timedfit.app",
+      "userInterfaceStyle": "automatic",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "com.timedfit.app",
-      "userInterfaceStyle": "light",
+      "userInterfaceStyle": "automatic",
       "usesCleartextTraffic": true
     },
     "plugins": ["expo-router", "expo-secure-store", "expo-system-ui"]

@@ -12,16 +12,21 @@ description: Guides mobile frontend architecture for the React Native (Expo) app
 When this skill is invoked, also read the matching rule under `.cursor/rules/`:
 
 - `react-native-skills` — list performance, animations, RN UI patterns, monorepo native deps
-- `mobile-components-ui` — NativeWind-first styling and component-library conventions
+- `mobile-components-ui` — StyleSheet-first styling with Expo UI and design tokens
 - `apollo-client` — Apollo Client 4 patterns
 - `graphql-operations` — naming, fragments, codegen for the colocated `graphql.ts` files
 
-Apply this skill when making changes **only** to `apps/mobile`, with focus on **where** code lives and **how** screens, data, and navigation are structured. For granular UI and component design, use the `mobile-components-ui` rule.
+Also reference:
+
+- **Design system**: `apps/mobile/design.md` — Nike Training Club-inspired monochrome + red accents, comprehensive design language
+- **Design tokens**: `apps/mobile/src/theme/tokens.ts` — colors, spacing, typography, etc.
+
+Apply this skill when making changes **only** to `apps/mobile`, with focus on **where** code lives and **how** screens, data, and navigation are structured. For granular UI and component design, use the `mobile-components-ui` rule and `design.md`.
 
 ## Scope
 
 - **Target:** `apps/mobile` only. Do not change `apps/graphql-server` or other packages unless explicitly asked.
-- **Entry:** Ensure `src/global.css` is imported in the Expo Router root layout (`src/app/_layout.tsx`).
+- **Design foundation:** All UI work follows `apps/mobile/design.md` and uses design tokens from `@/theme`.
 
 ## Structure
 
@@ -105,3 +110,4 @@ const { data, loading, error, refetch } = useFocusedQuery<HomeFeedResult>(
 - [implement-athlete-feature-e2e](../implement-athlete-feature-e2e/SKILL.md)
 - `react-native-skills` rule — companion; read whenever this skill is invoked
 - `mobile-components-ui` rule — companion for component-library work
+- `apps/mobile/design.md` — design system source of truth
